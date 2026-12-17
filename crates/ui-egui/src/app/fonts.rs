@@ -28,6 +28,8 @@ pub(crate) fn ui_fonts_with_optional_faces(lang: Lang, faces: &[EmbeddedFace]) -
     let codes: Vec<&str> = Lang::all().map(Lang::code).collect();
     let os_locale = wordcraft_engine::system_locale();
     let fonts = UiFonts::new(&I18nScripts).craft_faces(&own_inter()).craft_faces(faces).languages(&codes).ui_language(lang.code());
+    #[cfg(target_os = "android")]
+    let fonts = fonts.craft_faces(android_arabic_faces());
     let fonts = match os_locale {
         Some(locale) => fonts.os_locale(locale),
         None => fonts,
@@ -49,6 +51,32 @@ fn own_inter() -> [EmbeddedFace; 2] {
         index: 0,
         bytes,
         role: None,
+    })
+}
+
+#[cfg(target_os = "android")]
+fn android_arabic_faces() -> &'static [EmbeddedFace] {
+    static FACES: std::sync::OnceLock<Vec<EmbeddedFace>> = std::sync::OnceLock::new();
+    FACES.get_or_init(|| {
+        let regular_style = own_inter()[0].style;
+        for path in [
+            "/system/fonts/NotoNaskhArabic-Regular.ttf",
+            "/system/fonts/NotoSansArabic-Regular.ttf",
+            "/system/fonts/DroidSansArabic.ttf",
+        ] {
+            if let Ok(bytes) = std::fs::read(path) {
+                let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+                return vec![EmbeddedFace {
+                    family: "Noto Naskh Arabic",
+                    style: regular_style,
+                    scripts: &["Arab"],
+                    index: 0,
+                    bytes: leaked,
+                    role: None,
+                }];
+            }
+        }
+        Vec::new()
     })
 }
 
@@ -100,6 +128,15 @@ impl WordApp {
     /// Fonts were added or removed (a command, the web shell loading stored fonts): lay out
     /// again and refresh the font lists and their previews.
     pub(crate) fn watch_fonts(&mut self, ctx: &egui::Context) {
+        // Tell the person once when the open document uses fonts this device lacks.
+        static NOTIFIED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let missing = wordcraft_fonts::word::missing_families(false).len();
+        if missing != NOTIFIED.swap(missing, std::sync::atomic::Ordering::Relaxed) && missing > 0 {
+            self.status(crate::i18n::fmt(
+                tl!("{n} fonts in this document aren't installed. Choose replacements in Home › Font › Replace Missing Font…"),
+                &[("n", &missing.to_string())],
+            ));
+        }
         let db = wordcraft_fonts::FontDb::global();
         let generation = db.generation();
         if generation == self.font_generation {
