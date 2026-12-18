@@ -773,14 +773,6 @@ public class WordCraftActivity extends NativeActivity {
                     return super.setComposingText(text, newCursorPosition);
                 }
 
-                @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-                    for (int i = 0; i < beforeLength; i++) {
-                        sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
-                        sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
-                    }
-                    return true;
-                }
-
                 @Override public boolean performEditorAction(int actionCode) {
                     Log.i(TAG, "keyboard editor action " + actionCode);
                     return super.performEditorAction(actionCode);
