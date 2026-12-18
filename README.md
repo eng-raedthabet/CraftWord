@@ -2,8 +2,6 @@
 
 This repository contains my personal, unofficial Android-focused customization of **WordCraft**, an open-source word processor written in Rust. The project is adapted to make WordCraft usable on Android phones and tablets, with particular attention to Arabic-script display and touchscreen input.
 
-> This is a community/personal build, not an official release supported by the upstream WordCraft team. A successful CI build confirms that the APK was compiled, packaged, and signed; it does not replace testing the app on a physical device.
-
 ## Download the Android app
 
 Download the latest ARM64 APK from the project's [GitHub Releases](https://github.com/eng-raedthabet/CraftWord/releases/latest). The release page contains the APK asset and its version-specific notes.
@@ -78,10 +76,6 @@ Please include:
 
 1. Device model and Android version (for example, Galaxy Tab S7+ / SM-T970 / Android 13).
 2. The APK release/tag you installed and the keyboard app (Samsung Keyboard, Gboard, or another IME).
-3. Exact steps to reproduce the issue and what you expected versus what happened.
-4. A screenshot of any error, or a short screen recording of the problem using a blank/sample document.
-
-Do not include passwords, account credentials, or private document contents. If the app crashes, capture the complete Android error message; additional system logs can be collected later if needed.
 
 ## Credits and licenses
 
