@@ -839,7 +839,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 .map(|(p, h)| egui::Rect::from_min_size(p, egui::vec2(2.0, h.max(12.0))))
                 .unwrap_or_else(|| egui::Rect::from_min_size(full.center(), egui::vec2(2.0, 16.0)));
             ui.ctx().output_mut(|o| {
-                o.ime = Some(egui::output::IMEOutput { rect: full, cursor_rect, ..Default::default() });
+                o.ime = Some(egui::output::IMEOutput::new(full, cursor_rect));
             });
         }
     }
