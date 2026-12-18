@@ -834,12 +834,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         show_reading(app, ui, &layout, full, &metrics);
     } else {
         show_pages(app, ui, &layout, full);
-        if app.canvas.shown.canvas.is_some_and(|id| ui.ctx().memory(|m| m.has_focus(id))) {
+        if let Some(id) = app.canvas.shown.canvas
+            && ui.ctx().memory(|m| m.has_focus(id))
+        {
             let cursor_rect = cursor::caret_screen(app)
                 .map(|(p, h)| egui::Rect::from_min_size(p, egui::vec2(2.0, h.max(12.0))))
                 .unwrap_or_else(|| egui::Rect::from_min_size(full.center(), egui::vec2(2.0, 16.0)));
             ui.ctx().output_mut(|o| {
-                o.ime = Some(egui::output::IMEOutput::new(full, cursor_rect));
+                o.ime = Some(egui::output::IMEOutput::new(id, 0, egui::IMEPurpose::Normal, full, cursor_rect));
             });
         }
     }
