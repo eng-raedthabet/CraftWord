@@ -31,6 +31,21 @@ use wordcraft_ui_egui::{Services, WordApp};
 const HOLD: f64 = 0.45;
 /// How far (points) a finger may wander and still count as held.
 const SLOP: f32 = 10.0;
+/// Reduce the effective touch scroll distance so a short tablet swipe does not race through pages.
+const TOUCH_SCROLL_GAIN: f32 = 0.60;
+/// Bound a single frame's synthesized wheel movement when Android coalesces touch events.
+const MAX_TOUCH_SCROLL_STEP: f32 = 48.0;
+
+/// Scale and bound touch movement before passing it to egui's scroll areas.
+fn touch_scroll_delta(delta: egui::Vec2) -> egui::Vec2 {
+    let delta = delta * TOUCH_SCROLL_GAIN;
+    let length = delta.length();
+    if length > MAX_TOUCH_SCROLL_STEP {
+        delta * (MAX_TOUCH_SCROLL_STEP / length)
+    } else {
+        delta
+    }
+}
 
 #[derive(PartialEq)]
 enum Mode {
@@ -185,7 +200,7 @@ impl App {
     /// (`android.page_rect`: its area, and whether holding selects), for the Hand and text-selecting tools.
     fn filter_touch(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let now = raw.time.unwrap_or(0.0);
-        let page = ctx.data(|d| d.get_temp::<Option<(egui::Rect, bool)>>(egui::Id::unique("android.page_rect"))).flatten();
+        let page = ctx.data(|d| d.get_temp::<Option<(egui::Rect, bool)>>(egui::Id::new("android.page_rect"))).flatten();
         let modifiers = egui::Modifiers::NONE;
         let t = &mut self.touch;
         let mut out = Vec::with_capacity(raw.events.len() + 4);
@@ -224,12 +239,20 @@ impl App {
                                     g.mode = Mode::Scroll;
                                     // egui scrolls the area under the pointer: say where the finger is.
                                     out.push(egui::Event::PointerMoved(*pos));
-                                    out.push(wheel(*pos - g.start, egui::TouchPhase::Start, modifiers));
+                                    out.push(wheel(
+                                        touch_scroll_delta(*pos - g.start),
+                                        egui::TouchPhase::Start,
+                                        modifiers,
+                                    ));
                                     g.last = *pos;
                                 }
                                 Mode::Scroll => {
                                     out.push(egui::Event::PointerMoved(*pos));
-                                    out.push(wheel(*pos - g.last, egui::TouchPhase::Move, modifiers));
+                                    out.push(wheel(
+                                        touch_scroll_delta(*pos - g.last),
+                                        egui::TouchPhase::Move,
+                                        modifiers,
+                                    ));
                                     g.last = *pos;
                                 }
                                 _ => {}
@@ -300,7 +323,7 @@ impl App {
         }
         raw.events = out;
         // Where a tap landed this frame (the page view clears its text selection there).
-        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("android.tap_pos"), tap));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("android.tap_pos"), tap));
     }
 
     /// Android never closes the app politely, so the desktop's "save when quitting" never runs: write the
