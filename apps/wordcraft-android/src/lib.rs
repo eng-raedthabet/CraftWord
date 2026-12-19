@@ -73,10 +73,9 @@ struct Touch {
     /// Fingers on the screen.
     fingers: u32,
     gesture: Option<Gesture>,
-    /// The pointer events egui-winit makes from a finger that is scrolling are dropped, up to its `PointerGone`.
+    /// Native pointer events from a page touch are suppressed because this host synthesizes the
+    /// corresponding tap, selection, and scroll events explicitly.
     drop_pointer: bool,
-    /// Where a held finger lifted: the context menu (Copy, Highlight…) opens there.
-    menu_at: Option<egui::Pos2>,
     /// A finger tapped the document this frame (not a swipe or a hold).
     tapped: bool,
     /// Events held back for the next frames, so a press and its release never share a frame (the page view
@@ -255,7 +254,8 @@ impl App {
                                     ));
                                     g.last = *pos;
                                 }
-                                _ => {}
+                                Mode::Select => out.push(egui::Event::PointerMoved(*pos)),
+                                Mode::Pending => {}
                             }
                         }
                     }
@@ -276,7 +276,14 @@ impl App {
                                     out.push(wheel(egui::Vec2::ZERO, egui::TouchPhase::End, modifiers));
                                     out.push(egui::Event::PointerGone);
                                 }
-                                Mode::Select if ended => t.menu_at = Some(*pos),
+                                Mode::Select if ended => {
+                                    // Finish the primary drag, then open the editor's normal context menu.
+                                    out.push(release(*pos, egui::PointerButton::Primary, modifiers));
+                                    out.extend(press(*pos, egui::PointerButton::Secondary, modifiers));
+                                    t.later.push_back(vec![release(*pos, egui::PointerButton::Secondary, modifiers), egui::Event::PointerGone]);
+                                    ctx.request_repaint();
+                                }
+                                Mode::Select => out.push(release(*pos, egui::PointerButton::Primary, modifiers)),
                                 _ => {}
                             }
                         }
@@ -286,23 +293,12 @@ impl App {
                 out.push(event);
                 continue;
             }
-            if matches!(event, egui::Event::PointerGone) {
-                // The finger is up. A held-then-selected text opens its menu (Copy, Highlight…) where it lifted.
-                if let Some(pos) = t.menu_at.take() {
-                    t.drop_pointer = false;
-                    out.push(event);
-                    out.extend(press(pos, egui::PointerButton::Secondary, modifiers));
-                    t.later.push_back(vec![release(pos, egui::PointerButton::Secondary, modifiers)]);
-                    ctx.request_repaint();
-                    continue;
-                }
-                if t.drop_pointer && t.gesture.is_none() {
-                    t.drop_pointer = false;
-                    continue;
-                }
+            if matches!(event, egui::Event::PointerGone) && t.drop_pointer && t.gesture.is_none() {
+                t.drop_pointer = false;
+                continue;
             }
             let pointer_event = matches!(event, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::PointerGone);
-            if pointer_event && t.drop_pointer && t.gesture.as_ref().is_none_or(|g| g.mode != Mode::Select) {
+            if pointer_event && t.drop_pointer {
                 continue;
             }
             out.push(event);
@@ -314,7 +310,9 @@ impl App {
             && now - g.started_at >= HOLD
         {
             g.mode = Mode::Select;
-            t.drop_pointer = false;
+            // Keep native pointer events suppressed: selection movement is synthesized below
+            // from the corresponding Android touch moves, avoiding duplicate press/release events.
+            t.drop_pointer = true;
             out.extend(press(g.start, egui::PointerButton::Primary, modifiers));
         }
         if t.gesture.as_ref().is_some_and(|g| g.mode == Mode::Pending && g.hold_selects) {

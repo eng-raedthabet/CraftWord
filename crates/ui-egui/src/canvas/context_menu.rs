@@ -174,6 +174,10 @@ fn rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(app, ui, "Cut", "edit.cut", json!({}));
     item(app, ui, "Copy", "edit.copy", json!({}));
+    if !app.session.sel.is_collapsed() {
+        // The dialog seeds "Find what" from the current selection, so Replace acts on the text selected here.
+        item(app, ui, "Replace…", "ui.dialog", json!({"name": "replace"}));
+    }
     // How to paste, chosen before pasting (#2583): the ribbon's Paste menu, item for item. Paste
     // keeps the clipboard's formatting (Word's Keep Source Formatting).
     paste_menu_item(app, ui);
