@@ -89,7 +89,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -E '(^error| --> |^ *[0-9]+ \|)' /tmp/cargo-build.log | head -80 | while IFS= read -r line; do echo "::error::$line"; done
+            sed -r 's/\x1B\[[0-9;]*[[:alpha:]]//g' /tmp/cargo-build.log | tail -60 | while IFS= read -r line; do echo "::error title=Android Rust build::$line"; done
             exit "$status"
           fi
 
