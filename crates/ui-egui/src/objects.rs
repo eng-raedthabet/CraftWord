@@ -310,7 +310,7 @@ fn screen_rect(pp: &PlacedPage, r: wordcraft_geom::Rect) -> Rect {
 pub fn touch_drag_regions(app: &WordApp, layout: &DocLayout, body: &PageBody) -> Vec<Rect> {
     let story = active_story(app, layout);
     let mut regions = Vec::new();
-    for pp in &body.pages {
+    for pp in body.pages.iter() {
         let Some(page) = layout.pages.get(pp.page) else { continue };
         for item in page.items.iter().chain(&page.header).chain(&page.footer) {
             let wordcraft_layout::Placed::Object { rect, spin, story: object_story, path, off, text_box, .. } = item else { continue };
