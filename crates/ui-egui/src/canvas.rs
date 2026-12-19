@@ -931,6 +931,15 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
                 d.insert_temp(key, if app.dialog_host.is_empty() { Some((body_rect, true)) } else { None::<(Rect, bool)> });
                 let regions = if app.dialog_host.is_empty() { crate::objects::touch_drag_regions(app, layout, body) } else { Vec::new() };
                 d.insert_temp(egui::Id::new("android.object_drag_regions"), regions);
+                // CanvasScrollbars live against the PageView body's right edge. Route touches
+                // in this finger-sized strip as pointer drags so the scrollbar thumb receives them.
+                let scrollbar = if app.dialog_host.is_empty() {
+                    let left = (body_rect.right() - 32.0).max(body_rect.left());
+                    Some(egui::Rect::from_min_max(egui::pos2(left, body_rect.top()), body_rect.max))
+                } else {
+                    None
+                };
+                d.insert_temp(egui::Id::new("android.scrollbar_rect"), scrollbar);
             });
             body_view = Some(body.view);
             // Canvas controls take their presses first, then the tool host runs, then the caret shows over them.

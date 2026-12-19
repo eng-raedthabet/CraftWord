@@ -1322,8 +1322,15 @@ fn right_clicking_a_link_hides_the_hover_tooltip() {
     }
     steps(&mut h, 2);
     assert!(
-        rows(&h, "Cut") > cut && rows(&h, "Copy") > copy && rows(&h, "Paste") > paste && rows(&h, "Replace…") > 0,
-        "the context menu is open: it offers Cut, Copy, Paste, and Replace for selected text"
+        rows(&h, "Cut") > cut
+            && rows(&h, "Copy") > copy
+            && rows(&h, "Paste") > paste
+            && rows(&h, "Keep Text Only") > 0
+            && rows(&h, "Merge Formatting") > 0
+            && rows(&h, "Paste Special…") > 0
+            && rows(&h, "Paragraph…") > 0
+            && rows(&h, "Replace…") > 0,
+        "the context menu offers copy, paragraph settings, and the source/text-only/merge paste choices for selected text"
     );
     assert_eq!(tips(&h), 0, "the link tooltip is gone, so it can't cover the menu");
     h.get_by_label("Replace…").click();
