@@ -763,9 +763,11 @@ impl eframe::App for App {
                 _ => Some(event),
             })
             .collect();
-        // The keyboard may have been put away (back gesture, another app): a tap in the document brings it back,
-        // but a swipe or a scroll must not.
-        if std::mem::take(&mut self.touch.tapped) && IME_BRIDGE && self.ime_wanted {
+        // A confirmed tap (not a swipe) in the document must request the keyboard directly. Do not
+        // gate this on a prior IMEOutput: on Android the editor can receive the tap before egui's
+        // next focused pass has published one. This also brings the keyboard back after dismissal.
+        if std::mem::take(&mut self.touch.tapped) && IME_BRIDGE {
+            log::info!("document tap: requesting the Android keyboard (previously wanted={})", self.ime_wanted);
             show_keyboard(&self.android, true);
         }
         // Words and pastes from the on-screen keyboard (its clipboard strip) arrive through the hidden input view.
