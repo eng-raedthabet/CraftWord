@@ -319,7 +319,7 @@ pub fn touch_drag_regions(app: &WordApp, layout: &DocLayout, body: &PageBody) ->
             }
             let pos = Pos::new(*object_story, path.clone(), *off);
             let Some(object) = layout.object(&pos, pp.page) else { continue };
-            if !movable(app, object) {
+            if !movable(app, &object) {
                 continue;
             }
             // Behind Text objects under ordinary text should not steal a text swipe. A selected
