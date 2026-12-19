@@ -929,6 +929,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
             ui.ctx().data_mut(|d| {
                 let key = egui::Id::new("android.page_rect");
                 d.insert_temp(key, if app.dialog_host.is_empty() { Some((body_rect, true)) } else { None::<(Rect, bool)> });
+                let regions = if app.dialog_host.is_empty() { crate::objects::touch_drag_regions(app, layout, body) } else { Vec::new() };
+                d.insert_temp(egui::Id::new("android.object_drag_regions"), regions);
             });
             body_view = Some(body.view);
             // Canvas controls take their presses first, then the tool host runs, then the caret shows over them.

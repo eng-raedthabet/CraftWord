@@ -303,6 +303,51 @@ fn screen_rect(pp: &PlacedPage, r: wordcraft_geom::Rect) -> Rect {
     Rect::from_two_pos(pp.to_screen(pt(r.x, r.y)), pp.to_screen(pt(r.right(), r.bottom())))
 }
 
+/// Screen hit regions used by Android to decide whether a touch should become an object drag
+/// instead of a page swipe. The geometry is refreshed with the displayed page layout each frame;
+/// touches still go through the normal page tool, so selection, drag thresholds and text-box
+/// borders retain their usual behavior.
+pub fn touch_drag_regions(app: &WordApp, layout: &DocLayout, body: &PageBody) -> Vec<Rect> {
+    let story = active_story(app, layout);
+    let mut regions = Vec::new();
+    for pp in &body.pages {
+        let Some(page) = layout.pages.get(pp.page) else { continue };
+        for item in page.items.iter().chain(&page.header).chain(&page.footer) {
+            let wordcraft_layout::Placed::Object { rect, spin, story: object_story, path, off, text_box, .. } = item else { continue };
+            if *object_story != story {
+                continue;
+            }
+            let pos = Pos::new(*object_story, path.clone(), *off);
+            let Some(object) = layout.object(&pos, pp.page) else { continue };
+            if !movable(app, object) {
+                continue;
+            }
+            // Behind Text objects under ordinary text should not steal a text swipe. A selected
+            // one remains directly draggable, and uncovered/front objects are routed normally.
+            if object.behind() && selected(app).is_none_or(|(selected, _)| selected != pos) {
+                continue;
+            }
+            let Some(bounds) = finite_spin_bounds(*rect, *spin) else { continue };
+            let bounds = screen_rect(pp, bounds);
+            if text_box.is_some() {
+                // The inside of a text box is its editor, not a move handle: leave it to the
+                // existing hold-to-select / caret behavior and only reserve the frame edge.
+                let edge = 8.0;
+                regions.extend([
+                    Rect::from_min_max(bounds.min - egui::vec2(edge, edge), egui::pos2(bounds.max.x + edge, bounds.min.y + edge)),
+                    Rect::from_min_max(egui::pos2(bounds.min.x - edge, bounds.max.y - edge), bounds.max + egui::vec2(edge, edge)),
+                    Rect::from_min_max(egui::pos2(bounds.min.x - edge, bounds.min.y + edge), egui::pos2(bounds.min.x + edge, bounds.max.y - edge)),
+                    Rect::from_min_max(egui::pos2(bounds.max.x - edge, bounds.min.y + edge), egui::pos2(bounds.max.x + edge, bounds.max.y - edge)),
+                ]);
+            } else {
+                // A small screen-space allowance makes narrow objects and touch targets practical.
+                regions.push(bounds.expand(6.0));
+            }
+        }
+    }
+    regions
+}
+
 /// The selected floating connector's start and end on its page (points), and its layout; or a
 /// floating line's, whose ends move the same way (they just don't glue); both in the body text,
 /// where `shape.connect` moves them. Such a line shows

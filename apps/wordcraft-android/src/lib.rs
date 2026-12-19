@@ -32,9 +32,9 @@ const HOLD: f64 = 0.45;
 /// How far (points) a finger may wander and still count as held.
 const SLOP: f32 = 10.0;
 /// Reduce the effective touch scroll distance so a short tablet swipe does not race through pages.
-const TOUCH_SCROLL_GAIN: f32 = 0.60;
+const TOUCH_SCROLL_GAIN: f32 = 0.72;
 /// Bound a single frame's synthesized wheel movement when Android coalesces touch events.
-const MAX_TOUCH_SCROLL_STEP: f32 = 48.0;
+const MAX_TOUCH_SCROLL_STEP: f32 = 72.0;
 
 /// Scale and bound touch movement before passing it to egui's scroll areas.
 fn touch_scroll_delta(delta: egui::Vec2) -> egui::Vec2 {
@@ -51,6 +51,8 @@ fn touch_scroll_delta(delta: egui::Vec2) -> egui::Vec2 {
 enum Mode {
     /// Down, not yet moved or held: could still be a tap, a scroll or a selection.
     Pending,
+    /// The finger began on a draggable object: forward the full pointer gesture to the editor.
+    Object,
     /// Moving: the page scrolls with the finger.
     Scroll,
     /// Held still, then dragged: a real press, so the page selects text.
@@ -200,6 +202,7 @@ impl App {
     fn filter_touch(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let now = raw.time.unwrap_or(0.0);
         let page = ctx.data(|d| d.get_temp::<Option<(egui::Rect, bool)>>(egui::Id::new("android.page_rect"))).flatten();
+        let object_drag_regions = ctx.data(|d| d.get_temp::<Vec<egui::Rect>>(egui::Id::new("android.object_drag_regions"))).unwrap_or_default();
         let modifiers = egui::Modifiers::NONE;
         let t = &mut self.touch;
         let mut out = Vec::with_capacity(raw.events.len() + 4);
@@ -220,13 +223,42 @@ impl App {
                         t.gesture = (t.fingers == 1)
                             .then(|| page.filter(|(rect, _)| rect.contains(*pos)))
                             .flatten()
-                            .map(|(_, hold_selects)| Gesture { id: *id, start: *pos, last: *pos, started_at: now, mode: Mode::Pending, hold_selects });
+                            .map(|(_, hold_selects)| {
+                                let object = object_drag_regions.iter().any(|rect| rect.contains(*pos));
+                                Gesture {
+                                    id: *id,
+                                    start: *pos,
+                                    last: *pos,
+                                    started_at: now,
+                                    mode: if object { Mode::Object } else { Mode::Pending },
+                                    hold_selects,
+                                }
+                            });
                         if t.fingers > 1 {
                             // A pinch needs a pointer position (the page only zooms under the pointer).
+                            // Finish any synthesized one-finger gesture before handing control to it.
+                            if let Some(g) = t.gesture.take() {
+                                match g.mode {
+                                    Mode::Object | Mode::Select => {
+                                        out.push(release(g.last, egui::PointerButton::Primary, modifiers));
+                                        out.push(egui::Event::PointerGone);
+                                    }
+                                    Mode::Scroll => {
+                                        out.push(wheel(egui::Vec2::ZERO, egui::TouchPhase::End, modifiers));
+                                        out.push(egui::Event::PointerGone);
+                                    }
+                                    Mode::Pending => {}
+                                }
+                            }
                             t.drop_pointer = false;
                             out.push(egui::Event::PointerMoved(*pos));
                         } else {
                             t.drop_pointer = t.gesture.is_some();
+                            if t.gesture.as_ref().is_some_and(|g| g.mode == Mode::Object) {
+                                // Start the editor's normal object gesture immediately; unlike a
+                                // page swipe, this must not wait for a hold or a scroll threshold.
+                                out.extend(press(*pos, egui::PointerButton::Primary, modifiers));
+                            }
                         }
                     }
                     egui::TouchPhase::Move => {
@@ -245,6 +277,10 @@ impl App {
                                     ));
                                     g.last = *pos;
                                 }
+                                Mode::Object | Mode::Select => {
+                                    out.push(egui::Event::PointerMoved(*pos));
+                                    g.last = *pos;
+                                }
                                 Mode::Scroll => {
                                     out.push(egui::Event::PointerMoved(*pos));
                                     out.push(wheel(
@@ -254,7 +290,6 @@ impl App {
                                     ));
                                     g.last = *pos;
                                 }
-                                Mode::Select => out.push(egui::Event::PointerMoved(*pos)),
                                 Mode::Pending => {}
                             }
                         }
@@ -271,6 +306,20 @@ impl App {
                                     t.tapped = true;
                                     t.later.push_back(vec![release(*pos, egui::PointerButton::Primary, modifiers), egui::Event::PointerGone]);
                                     ctx.request_repaint();
+                                }
+                                Mode::Object if ended => {
+                                    // Keep release in a later frame so even a quick object tap has
+                                    // the same press/release lifecycle as a touch-generated tap.
+                                    if pos.distance(g.start) <= SLOP {
+                                        t.tapped = true;
+                                        tap = Some(*pos);
+                                    }
+                                    t.later.push_back(vec![release(*pos, egui::PointerButton::Primary, modifiers), egui::Event::PointerGone]);
+                                    ctx.request_repaint();
+                                }
+                                Mode::Object => {
+                                    out.push(release(*pos, egui::PointerButton::Primary, modifiers));
+                                    out.push(egui::Event::PointerGone);
                                 }
                                 Mode::Scroll => {
                                     out.push(wheel(egui::Vec2::ZERO, egui::TouchPhase::End, modifiers));
