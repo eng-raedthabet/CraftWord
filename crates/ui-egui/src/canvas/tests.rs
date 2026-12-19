@@ -1297,6 +1297,7 @@ fn right_clicking_a_link_hides_the_hover_tooltip() {
     let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("See here")), Default::default());
     a.run("select.text", json!({"text": "here"})).unwrap();
     a.run("insert.link", json!({"url": "https://example.com/very/long/tracking/url?with=parameters&and=still-more"})).unwrap();
+    a.run("select.text", json!({"text": "here"})).unwrap();
     let mut h = crate::test_harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -1321,10 +1322,20 @@ fn right_clicking_a_link_hides_the_hover_tooltip() {
     }
     steps(&mut h, 2);
     assert!(
-        rows(&h, "Cut") > cut && rows(&h, "Copy") > copy && rows(&h, "Paste") > paste,
-        "the context menu is open: its Cut, Copy and Paste rows are visible"
+        rows(&h, "Cut") > cut && rows(&h, "Copy") > copy && rows(&h, "Paste") > paste && rows(&h, "Replace…") > 0,
+        "the context menu is open: it offers Cut, Copy, Paste, and Replace for selected text"
     );
     assert_eq!(tips(&h), 0, "the link tooltip is gone, so it can't cover the menu");
+    h.get_by_label("Replace…").click();
+    steps(&mut h, 2);
+    let find_dialog = h
+        .state()
+        .dialog_host
+        .open_dialogs()
+        .into_iter()
+        .find(|dialog| dialog.key.as_deref() == Some("find"))
+        .expect("Replace opens Find and Replace");
+    assert_eq!(find_dialog.fields.unwrap()["find"].as_str(), Some("here"), "Replace starts with the selected text");
 }
 
 /// #4501 follow-up: a press the canvas handles (here Ctrl+click following a link) is done with
