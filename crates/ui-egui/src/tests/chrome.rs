@@ -9,7 +9,7 @@ use craft::print::ui::Feedback;
 /// The title bar's search field.
 const SEARCH_NAME: &str = "Search commands and help";
 /// The title bar's community button.
-const DISCORD_TITLE_NAME: &str = "Discord";
+const DISCORD_TITLE_NAME: &str = "Follow";
 /// The community link of the File page's menu.
 const DISCORD_LINK_NAME: &str = "Discord community";
 

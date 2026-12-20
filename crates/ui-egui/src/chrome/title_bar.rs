@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use craft::behavior::IconId;
 use craft::keymap::CommandRef;
 use craft::menu::RibbonMenuRequest;
-use craft::review::ui::Avatar;
 use craft::theme::variant::Tone;
 use craft::theme::{ControlSize, CustomVariant, Emphasis, RadiusStep, Tokens, Variant, VariantLook};
 use craft::ui::buttons::button::ButtonStyleKey;
@@ -297,13 +296,12 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
             let _ = app.run("ui.discord", json!({}));
         }
     }
-    let initials: String = app.session.user_initials().chars().take(2).collect();
-    let out = Avatar::new(app.session.author.clone())
-        .initials(initials)
-        .pressable(true)
-        .tooltip(TooltipSpec::new(format!("{} — {}", app.session.author, tl!("set your name in File › Options"))))
+    // The build owner's badge is a short text button rather than initials, so it can display
+    // the full name and size itself to the available label width.
+    let out = Button::new("Raed")
+        .tooltip(TooltipSpec::new(tl!("Set your name in File › Options").to_string()))
         .show(ui);
-    if out.clicked {
+    if out.clicked() {
         let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "pane": "general"}));
     }
     rects.push(out.response.rect);

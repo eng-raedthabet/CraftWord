@@ -635,6 +635,22 @@ fn live_selection_screen_rects(app: &mut WordApp, pages: &[PlacedPage]) -> Vec<R
     screen_rects(&selected, pages)
 }
 
+/// Android's draggable, bidi-aware endpoint grips for a text selection.
+#[cfg(target_os = "android")]
+fn paint_selection_handles(ui: &Ui, app: &WordApp, layout: &DocLayout, body: &PageBody<'_>) {
+    if preview_sel(app).is_some() || app.session.cell_range().is_some() {
+        return;
+    }
+    let Some((anchor, focus)) = input::selection_handle_points(layout, &app.session.sel, body.pages, app.session.page_hint) else { return };
+    let color = Color32::from(craft::theme::Srgba::from(Env::of(ui).tokens.color.accent.solid));
+    for point in [anchor, focus] {
+        let grip = point + vec2(0.0, 12.0);
+        ui.painter().line_segment([point, grip], egui::Stroke::new(3.0, color));
+        ui.painter().circle_filled(grip, 9.0, color);
+        ui.painter().circle_filled(grip, 3.5, Color32::WHITE);
+    }
+}
+
 /// Page-point rects on the pages that are on screen, as screen rects.
 fn screen_rects(rects: &[(usize, wordcraft_geom::Rect)], pages: &[PlacedPage]) -> Vec<Rect> {
     rects
@@ -931,6 +947,17 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
                 d.insert_temp(key, if app.dialog_host.is_empty() { Some((body_rect, true)) } else { None::<(Rect, bool)> });
                 let regions = if app.dialog_host.is_empty() { crate::objects::touch_drag_regions(app, layout, body) } else { Vec::new() };
                 d.insert_temp(egui::Id::new("android.object_drag_regions"), regions);
+                let selection_handle_regions = if cfg!(target_os = "android") && app.dialog_host.is_empty() && app.session.cell_range().is_none() && preview_sel(app).is_none() {
+                    input::selection_handle_points(layout, &app.session.sel, body.pages, app.session.page_hint)
+                        .map(|(anchor, focus)| {
+                            let size = vec2(52.0, 52.0);
+                            vec![Rect::from_center_size(anchor, size), Rect::from_center_size(focus, size)]
+                        })
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                d.insert_temp(egui::Id::new("android.selection_handles"), selection_handle_regions);
                 // CanvasScrollbars live against the PageView body's right edge. Route touches
                 // in this finger-sized strip as pointer drags so the scrollbar thumb receives them.
                 let scrollbar = if app.dialog_host.is_empty() {
@@ -1001,6 +1028,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
                 app.canvas.mini_anchor = crate::mini_toolbar::visible_anchor(anchor_rects, body.view.rect, crate::mini_toolbar::starts_rtl(app));
                 // The bar is its own floating layer: shown after the host, it keeps its buttons' presses (S-L410).
                 crate::mini_toolbar::show(app, ui, body);
+                #[cfg(target_os = "android")]
+                paint_selection_handles(ui, app, layout, body);
             }
         });
     let caret = caret_after.or(caret);

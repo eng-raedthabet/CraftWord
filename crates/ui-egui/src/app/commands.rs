@@ -1016,7 +1016,7 @@ impl WordApp {
                 ));
             }
             "ui.discord" => {
-                self.canvas.open_url = Some("https://github.com/HansaraKehan".into());
+                self.canvas.open_url = Some("https://github.com/eng-raedthabet/CraftWord".into());
                 json!({})
             }
             "ui.caretAnimation" => {

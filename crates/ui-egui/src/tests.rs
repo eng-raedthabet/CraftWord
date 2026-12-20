@@ -2136,8 +2136,8 @@ fn title_and_account_buttons_work() {
         (Role::Button, "Undo History"),
         (Role::Button, "Customize Quick Access Toolbar"),
         (Role::Button, "Document1 \u{2014} Not saved"),
-        (Role::Button, "Discord"),
-        (Role::Button, "WordCraft User"),
+        (Role::Button, "Follow"),
+        (Role::Button, "Raed"),
     ] {
         assert!(h.query_by_role_and_label(role, label).is_some(), "title bar missing {role:?} {label:?}");
     }
@@ -2185,7 +2185,7 @@ fn title_and_account_buttons_work() {
     assert!(h.state().dialog_host.open_dialogs().is_empty());
     assert_eq!(h.state().title_stem(), long_name.trim());
 
-    h.get_by_role_and_label(Role::Button, "WordCraft User").click();
+    h.get_by_role_and_label(Role::Button, "Raed").click();
     h.run_steps(2);
     assert!(h.state().ui.backstage);
     assert_eq!(h.state().ui.backstage_page, "options");

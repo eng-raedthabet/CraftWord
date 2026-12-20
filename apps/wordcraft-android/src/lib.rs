@@ -53,6 +53,8 @@ enum Mode {
     Pending,
     /// The finger began on a draggable object: forward the full pointer gesture to the editor.
     Object,
+    /// The finger began on a text-selection endpoint grip: forward the gesture as a selection drag.
+    SelectionHandle,
     /// The finger began on the PageView scrollbar: forward pointer events to its thumb/track.
     Scrollbar,
     /// Moving: the page scrolls with the finger.
@@ -110,7 +112,7 @@ const IME_BRIDGE: bool = true;
 /// The repository this build came from (set by the workflow), whose Releases hold newer builds.
 const REPO: &str = match option_env!("GITHUB_REPOSITORY") {
     Some(repo) => repo,
-    None => "HansaraKehan/CraftWord",
+    None => "eng-raedthabet/CraftWord",
 };
 
 /// A newer build of this app than the installed one.
@@ -205,6 +207,7 @@ impl App {
         let now = raw.time.unwrap_or(0.0);
         let page = ctx.data(|d| d.get_temp::<Option<(egui::Rect, bool)>>(egui::Id::new("android.page_rect"))).flatten();
         let scrollbar = ctx.data(|d| d.get_temp::<Option<egui::Rect>>(egui::Id::new("android.scrollbar_rect"))).flatten();
+        let selection_handles = ctx.data(|d| d.get_temp::<Vec<egui::Rect>>(egui::Id::new("android.selection_handles"))).unwrap_or_default();
         let object_drag_regions = ctx.data(|d| d.get_temp::<Vec<egui::Rect>>(egui::Id::new("android.object_drag_regions"))).unwrap_or_default();
         let modifiers = egui::Modifiers::NONE;
         let t = &mut self.touch;
@@ -228,13 +231,14 @@ impl App {
                             .flatten()
                             .map(|(_, hold_selects)| {
                                 let on_scrollbar = scrollbar.is_some_and(|rect| rect.contains(*pos));
+                                let on_selection_handle = selection_handles.iter().any(|rect| rect.contains(*pos));
                                 let object = object_drag_regions.iter().any(|rect| rect.contains(*pos));
                                 Gesture {
                                     id: *id,
                                     start: *pos,
                                     last: *pos,
                                     started_at: now,
-                                    mode: if on_scrollbar { Mode::Scrollbar } else if object { Mode::Object } else { Mode::Pending },
+                                    mode: if on_selection_handle { Mode::SelectionHandle } else if on_scrollbar { Mode::Scrollbar } else if object { Mode::Object } else { Mode::Pending },
                                     hold_selects,
                                 }
                             });
@@ -243,7 +247,7 @@ impl App {
                             // Finish any synthesized one-finger gesture before handing control to it.
                             if let Some(g) = t.gesture.take() {
                                 match g.mode {
-                                    Mode::Object | Mode::Scrollbar | Mode::Select => {
+                                    Mode::Object | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
                                         out.push(release(g.last, egui::PointerButton::Primary, modifiers));
                                         out.push(egui::Event::PointerGone);
                                     }
@@ -258,7 +262,7 @@ impl App {
                             out.push(egui::Event::PointerMoved(*pos));
                         } else {
                             t.drop_pointer = t.gesture.is_some();
-                            if t.gesture.as_ref().is_some_and(|g| matches!(g.mode, Mode::Object | Mode::Scrollbar)) {
+                            if t.gesture.as_ref().is_some_and(|g| matches!(g.mode, Mode::Object | Mode::Scrollbar | Mode::SelectionHandle)) {
                                 // Start the normal pointer gesture immediately: object controls
                                 // and the scrollbar must receive their press before moves.
                                 out.extend(press(*pos, egui::PointerButton::Primary, modifiers));
@@ -281,7 +285,7 @@ impl App {
                                     ));
                                     g.last = *pos;
                                 }
-                                Mode::Object | Mode::Scrollbar | Mode::Select => {
+                                Mode::Object | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
                                     out.push(egui::Event::PointerMoved(*pos));
                                     g.last = *pos;
                                 }
@@ -310,6 +314,10 @@ impl App {
                                     t.tapped = true;
                                     t.later.push_back(vec![release(*pos, egui::PointerButton::Primary, modifiers), egui::Event::PointerGone]);
                                     ctx.request_repaint();
+                                }
+                                Mode::SelectionHandle => {
+                                    out.push(release(*pos, egui::PointerButton::Primary, modifiers));
+                                    out.push(egui::Event::PointerGone);
                                 }
                                 Mode::Scrollbar if ended => {
                                     // Keep the release with the next frame, as for a touch tap, while
@@ -376,6 +384,10 @@ impl App {
             // Keep native pointer events suppressed: selection movement is synthesized below
             // from the corresponding Android touch moves, avoiding duplicate press/release events.
             t.drop_pointer = true;
+            // Treat the long-press location as a double-click word selection, then keep the
+            // second press down so the user's drag expands the selection by whole words.
+            out.extend(press(g.start, egui::PointerButton::Primary, modifiers));
+            out.push(release(g.start, egui::PointerButton::Primary, modifiers));
             out.extend(press(g.start, egui::PointerButton::Primary, modifiers));
         }
         if t.gesture.as_ref().is_some_and(|g| g.mode == Mode::Pending && g.hold_selects) {

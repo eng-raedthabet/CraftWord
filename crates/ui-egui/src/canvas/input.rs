@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use craft::behavior::CursorIcon;
+use craft::behavior::kurbo::Point;
 use craft::behavior::cursor::{Cursor, PaintedCursor};
 use craft::behavior::value::CancelReason;
 use craft::host::target::{Os, Runtime, ShellInfo};
@@ -97,6 +98,27 @@ fn page_of(pages: &[PlacedPage], p: Pos2) -> Option<(usize, f32, f32)> {
     let placed = pages.iter().filter(|pl| pl.rect.contains(p)).min_by(|a, b| away(a).total_cmp(&away(b)))?;
     let at = placed.to_page(p);
     Some((placed.page, at.x as f32, at.y as f32))
+}
+
+/// Screen positions of the logical start and end of a non-collapsed body-text selection. Android
+/// paints and hit-tests its touch handles at these caret locations, so bidi text keeps the correct
+/// logical endpoint even when the visual left/right order is reversed.
+pub(crate) fn selection_handle_points(
+    layout: &DocLayout,
+    selection: &wordcraft_engine::Selection,
+    pages: &[PlacedPage],
+    page_hint: usize,
+) -> Option<(Pos2, Pos2)> {
+    if selection.is_collapsed() || selection.anchor.story != StoryRef::Body || selection.focus.story != StoryRef::Body {
+        return None;
+    }
+    let point = |pos: &Pos| {
+        let caret = layout.caret_on(pos, page_hint)?;
+        let placed = pages.iter().find(|page| page.page == caret.page)?;
+        let screen = placed.to_screen(Point::new(f64::from(caret.x), f64::from(caret.top + caret.height)));
+        Some(egui::pos2(screen.x as f32, screen.y as f32))
+    };
+    Some((point(&selection.anchor)?, point(&selection.focus)?))
 }
 
 impl<'a> PageTextTool<'a> {
@@ -197,6 +219,28 @@ impl<'a> PageTextTool<'a> {
 impl CanvasTool for PageTextTool<'_> {
     fn press(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) -> ToolAction {
         let layout = self.layout.clone();
+        // On Android, the visible endpoint grips take precedence over the paper underneath. Keep
+        // the opposite endpoint fixed and let the same bidi-aware hit-testing extend the range.
+        #[cfg(target_os = "android")]
+        if let Some((anchor, focus)) = selection_handle_points(&layout, &self.app.session.sel, self.body.pages, self.app.session.page_hint) {
+            let anchor_distance = pointer.pos.distance(anchor);
+            let focus_distance = pointer.pos.distance(focus);
+            let hit = if anchor_distance <= 28.0 || focus_distance <= 28.0 {
+                Some(anchor_distance <= focus_distance)
+            } else {
+                None
+            };
+            if let Some(drag_anchor) = hit {
+                if drag_anchor {
+                    let selection = self.app.session.sel.clone();
+                    self.app.session.set_selection(wordcraft_engine::Selection { anchor: selection.focus, focus: selection.anchor });
+                }
+                self.app.canvas.column_drag = None;
+                self.app.canvas.unit_drag = None;
+                self.app.canvas.dragging = true;
+                return ToolAction::Claimed;
+            }
+        }
         let object = ObjectGesture::press(self.app, &layout, self.body, pointer, cx);
         // A press on a Behind Text object is also a press on the text under it until it becomes a drag.
         // PLAN: assumed `ObjectGesture::pending_behind(&self) -> bool` (canvas-w11).

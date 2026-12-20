@@ -221,7 +221,7 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
         let _ = app.run("ui.discord", json!({}));
     }
     if choice.android_releases.get() {
-        app.canvas.open_url = Some("https://github.com/HansaraKehan/CraftWord/releases".into());
+        app.canvas.open_url = Some("https://github.com/eng-raedthabet/CraftWord/releases".into());
     }
     if choice.share_log.get() {
         app.canvas.open_url = Some("android-app://share-log".into());

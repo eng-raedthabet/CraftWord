@@ -97,7 +97,7 @@ fn drop_cap_menu_keeps_the_options() {
 
 /// #10140: drive both releases through the ribbon and command queue before painting in the canvas.
 #[test]
-fn double_click_on_format_painter_makes_it_sticky() {
+fn format_painter_button_is_a_sticky_toggle_until_clicked_again() {
     use crate::test_harness::frames;
     use wordcraft_doc::Pos;
 
@@ -126,35 +126,25 @@ fn double_click_on_format_painter_makes_it_sticky() {
     let bold = |h: &Harness, word| h.state().session.doc.para_at(&Pos::body(0, 0)).unwrap().props_of_char(offset(word)).bold == Some(true);
 
     pointer_click(&mut h, button);
-    assert!(matches!(h.state().session.painter, Some((_, _, false))), "one release arms one use");
+    assert!(matches!(h.state().session.painter, Some((_, _, true))), "one click arms sticky mode");
     paint(&mut h, "once");
-    paint(&mut h, "skip");
-    assert!(bold(&h, "once"), "one-use painter applies to the first target");
-    assert!(!bold(&h, "skip"), "one-use painter leaves the second target plain");
-    assert!(h.state().session.painter.is_none());
-
-    // Let the previous pointer click expire before starting a new two-click run.
-    frames(&mut h, 20);
-    h.state_mut().run("select.text", json!({"text": "Source"})).unwrap();
-    pointer_click(&mut h, button);
-    pointer_click(&mut h, button);
-    assert!(matches!(h.state().session.painter, Some((_, _, true))), "sticky survives the queue drain");
     paint(&mut h, "first");
+    assert!(bold(&h, "once") && bold(&h, "first"), "the active brush paints repeated targets");
+    assert!(matches!(h.state().session.painter, Some((_, _, true))), "painting does not disarm it");
+    paint(&mut h, "skip");
+    assert!(bold(&h, "skip"), "subsequent target is also formatted");
     assert!(matches!(h.state().session.painter, Some((_, _, true))));
-    paint(&mut h, "second");
-    assert!(bold(&h, "first") && bold(&h, "second"), "both sticky applications paint");
-    assert!(matches!(h.state().session.painter, Some((_, _, true))));
+
     h.key_press(egui::Key::Escape);
     frames(&mut h, 3);
     assert!(h.state().session.painter.is_none(), "Escape disarms sticky mode");
 
     frames(&mut h, 20);
     pointer_click(&mut h, button);
-    pointer_click(&mut h, button);
     assert!(matches!(h.state().session.painter, Some((_, _, true))));
     frames(&mut h, 20);
     pointer_click(&mut h, button);
-    assert!(h.state().session.painter.is_none(), "a separate click disarms sticky mode");
+    assert!(h.state().session.painter.is_none(), "a second manual click turns sticky mode off");
 }
 
 fn pointer_click(h: &mut Harness, at: egui::Pos2) {

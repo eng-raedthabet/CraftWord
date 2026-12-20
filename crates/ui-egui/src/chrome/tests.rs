@@ -958,7 +958,7 @@ fn ribbon_and_chrome_buttons_have_responsive_hover_lighting_and_contrast() {
     }
 }
 
-/// #7311: the title bar's Discord community button keeps its solid accent fill and contrasting
+/// #7311: the title bar's Follow button keeps its solid accent fill and contrasting
 /// `on_strong` icon/label in both wide (pill with label) and narrow (compact icon-only) windows,
 /// across Light and Dark themes, and still dispatches `ui.discord` when clicked.
 #[test]
@@ -977,13 +977,13 @@ fn title_bar_discord_button_keeps_accent_fill_and_icon_contrast_in_wide_and_narr
             let mut h = crate::test_harness::builder().with_size(egui::vec2(width, 700.0)).build_ui_state(app_frame, a);
             crate::test_harness::frames(&mut h, 10);
 
-            let node = h.get_by_role_and_label(Role::Button, "Discord");
+            let node = h.get_by_role_and_label(Role::Button, "Follow");
             let rect = node.rect();
-            assert!(rect.is_positive(), "{theme} {width}: Discord button must be laid out");
+            assert!(rect.is_positive(), "{theme} {width}: Follow button must be laid out");
             if expect_compact {
-                assert!(rect.width() <= rect.height() + 4.0, "{theme} {width}: expected compact icon-only Discord button, got {rect:?}");
+                assert!(rect.width() <= rect.height() + 4.0, "{theme} {width}: expected compact icon-only Follow button, got {rect:?}");
             } else {
-                assert!(rect.width() > rect.height() + 10.0, "{theme} {width}: expected full labelled Discord pill, got {rect:?}");
+                assert!(rect.width() > rect.height() + 10.0, "{theme} {width}: expected full labelled Follow pill, got {rect:?}");
             }
 
             let env = craft::ui::runtime::env::Env::of_root(&h.ctx);
@@ -1005,13 +1005,13 @@ fn title_bar_discord_button_keeps_accent_fill_and_icon_contrast_in_wide_and_narr
                 }
                 _ => None,
             });
-            let bg = bg.unwrap_or_else(|| panic!("{theme} {width}: expected a filled background rect for Discord button {rect:?}"));
-            assert_eq!(bg.fill, accent_strong, "{theme} {width}: Discord button fill should be accent.strong");
+            let bg = bg.unwrap_or_else(|| panic!("{theme} {width}: expected a filled background rect for Follow button {rect:?}"));
+            assert_eq!(bg.fill, accent_strong, "{theme} {width}: Follow button fill should be accent.strong");
             if !expect_compact {
                 let min_pill_radius = (rect.height() / 2.0 - 1.5).floor().max(0.0) as u8;
                 assert!(
                     bg.corner_radius.nw >= min_pill_radius,
-                    "{theme} {width}: wide Discord button should have pill corners (>= {min_pill_radius}), got {:?}",
+                    "{theme} {width}: wide Follow button should have pill corners (>= {min_pill_radius}), got {:?}",
                     bg.corner_radius
                 );
             }
@@ -1025,19 +1025,19 @@ fn title_bar_discord_button_keeps_accent_fill_and_icon_contrast_in_wide_and_narr
             });
             assert!(
                 icon_tinted_on_strong,
-                "{theme} {width}: Discord icon inside {rect:?} must paint in text.on_strong ({on_strong:?}), not accent ink"
+                "{theme} {width}: link icon inside {rect:?} must paint in text.on_strong ({on_strong:?}), not accent ink"
             );
 
             if !expect_compact {
                 let has_label = shapes.iter().any(|s| match s {
-                    egui::Shape::Text(t) => rect.expand(1.5).contains_rect(s.visual_bounding_rect()) && t.galley.text() == "Discord",
+                    egui::Shape::Text(t) => rect.expand(1.5).contains_rect(s.visual_bounding_rect()) && t.galley.text() == "Follow",
                     _ => false,
                 });
-                assert!(has_label, "{theme} {width}: wide Discord pill must paint its \"Discord\" label");
+                assert!(has_label, "{theme} {width}: wide Follow pill must paint its label");
             }
 
-            // Clicking the button dispatches `ui.discord` and opens the community URL.
-            h.get_by_role_and_label(Role::Button, "Discord").click();
+            // Clicking the button dispatches `ui.discord` and opens the repository URL.
+            h.get_by_role_and_label(Role::Button, "Follow").click();
             let mut opened = None;
             for _ in 0..4 {
                 crate::test_harness::step(&mut h);
@@ -1049,8 +1049,8 @@ fn title_bar_discord_button_keeps_accent_fill_and_icon_contrast_in_wide_and_narr
             }
             assert_eq!(
                 opened.as_deref(),
-                Some("https://discord.gg/artcraft"),
-                "{theme} {width}: clicking the Discord button should open the community URL"
+                Some("https://github.com/eng-raedthabet/CraftWord"),
+                "{theme} {width}: clicking the Follow button should open the repository URL"
             );
         }
     }
@@ -1084,10 +1084,10 @@ fn discord_icons_distinguish_title_bar_pill_and_ribbon_accent() {
         let mut shapes = Vec::new();
         collect_shapes(&h.output().shapes, &mut shapes);
 
-        // 1. Title-bar button uses discordPill icon (single-ink text.on_strong).
-        let title_bar_node = h.get_by_role_and_label(Role::Button, "Discord");
+        // 1. Title-bar button uses the link icon (single-ink text.on_strong).
+        let title_bar_node = h.get_by_role_and_label(Role::Button, "Follow");
         let title_bar_rect = title_bar_node.rect();
-        assert!(title_bar_rect.is_positive(), "{theme}: Title-bar Discord button must be laid out");
+        assert!(title_bar_rect.is_positive(), "{theme}: Title-bar Follow button must be laid out");
 
         let title_bar_icon_on_strong = shapes.iter().any(|s| match s {
             egui::Shape::Mesh(mesh) => {
@@ -1096,7 +1096,7 @@ fn discord_icons_distinguish_title_bar_pill_and_ribbon_accent() {
             }
             _ => false,
         });
-        assert!(title_bar_icon_on_strong, "{theme}: Title-bar Discord icon inside {title_bar_rect:?} must paint in text.on_strong ({on_strong:?})");
+        assert!(title_bar_icon_on_strong, "{theme}: Title-bar link icon inside {title_bar_rect:?} must paint in text.on_strong ({on_strong:?})");
 
         // 2. Ribbon Help › Community Discord button uses discord icon with class="accent".
         let ribbon_node = h
