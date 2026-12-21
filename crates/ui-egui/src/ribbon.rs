@@ -86,6 +86,9 @@ pub(crate) const RIBBON_LOOK: RibbonLook = RibbonLook::new(36, 17).arrow(10).row
 /// Outlining tabs and showing the available tab strip. The output carries the record of the ribbon's
 /// controls for the keytips.
 pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
+    // Clear the Android touch hit target before each ribbon layout. Home writes it again only
+    // when its Format Painter button is actually present, avoiding stale hits on other tabs.
+    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new("android.format_painter_button_rect"), None::<egui::Rect>));
     if app.session.view.read_mode {
         if !ui.is_sizing_pass() {
             app.chrome.ribbon_context_menu = false;

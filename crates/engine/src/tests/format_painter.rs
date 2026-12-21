@@ -107,3 +107,52 @@ fn a_used_up_brush_keeps_its_pick_but_partial_paste_keeps_the_target_alignment()
     assert_eq!(s.run("format.state", &json!({})).unwrap()["bold"], json!(true));
     assert_ne!(s.doc.para_at(&s.sel.focus).unwrap().props.align, Some(Align::Center));
 }
+
+#[test]
+fn sticky_painter_captures_a_caret_source_and_repeats_complete_formatting() {
+    use wordcraft_doc::props::{Align, Highlight, Rgb, TextColor, Underline};
+    use wordcraft_doc::{Path, Pos};
+
+    let text = "Source\nFirst\nالثاني\nThird";
+    let mut s = s();
+    run(&mut s, "document.setText", json!({"text": text}));
+    let source_path = Path::top(0);
+    let source = Pos { story: StoryRef::Body, path: source_path.clone(), off: 2 };
+    {
+        let paragraph = s.doc.para_mut(StoryRef::Body, &source_path).unwrap();
+        paragraph
+            .format(0, 6, &|c| {
+                c.font = Some("Aptos".into());
+                c.size = Some(18.0);
+                c.bold = Some(true);
+                c.italic = Some(true);
+                c.underline = Some(Underline::Double);
+                c.strike = Some(true);
+                c.color = Some(TextColor::Rgb(Rgb(12, 34, 56)));
+                c.highlight = Some(Highlight::Yellow);
+                c.shading = Some(Rgb(210, 220, 230));
+            })
+            .unwrap();
+        paragraph.props.align = Some(Align::Center);
+        paragraph.props.space_before = Some(9.0);
+    }
+    let expected_char = s.doc.para_at(&source).unwrap().props_of_char(source.off).formatting();
+    let expected_para = s.doc.para_at(&source).unwrap().props.formatting();
+    s.sel = crate::Selection::caret(source);
+
+    run(&mut s, "edit.formatPainter", json!({"sticky": true}));
+    assert!(matches!(s.painter, Some((_, _, true))), "caret source arms sticky mode");
+
+    for (paragraph_index, offset) in [(1, 1), (2, 2), (3, 1)] {
+        let target = Pos::body(paragraph_index, offset);
+        s.sel = crate::Selection::caret(target.clone());
+        run(&mut s, "edit.pasteFormat", json!({}));
+        let paragraph = s.doc.para_at(&target).unwrap();
+        assert_eq!(paragraph.props_of_char(offset).formatting(), expected_char, "character formatting at {target:?}");
+        assert_eq!(paragraph.props.formatting(), expected_para, "paragraph formatting at {target:?}");
+        assert!(matches!(s.painter, Some((_, _, true))), "the painter remains active after every target");
+    }
+
+    run(&mut s, "edit.formatPainter", json!({"sticky": true}));
+    assert!(s.painter.is_none(), "the second activation toggles the brush off");
+}

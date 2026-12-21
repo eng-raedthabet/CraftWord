@@ -56,6 +56,8 @@ enum Mode {
     /// The finger began on the floating formatting toolbar: click a control without selecting text
     /// or opening the on-screen keyboard.
     FormatToolbar,
+    /// The finger began on the Home ribbon's Format Painter button, which is outside the page.
+    FormatPainterButton,
     /// The finger began on a text-selection endpoint grip: forward the gesture as a selection drag.
     SelectionHandle,
     /// The finger began on the PageView scrollbar: forward pointer events to its thumb/track.
@@ -102,6 +104,24 @@ fn press(pos: egui::Pos2, button: egui::PointerButton, modifiers: egui::Modifier
 
 fn release(pos: egui::Pos2, button: egui::PointerButton, modifiers: egui::Modifiers) -> egui::Event {
     egui::Event::PointerButton { pos, button, pressed: false, modifiers }
+}
+
+/// The ribbon's Format Painter is outside `android.page_rect`, so it needs its own hit target.
+fn on_format_painter_button(pos: egui::Pos2, rect: Option<egui::Rect>) -> bool {
+    rect.is_some_and(|rect| rect.contains(pos))
+}
+
+fn captures_format_painter_touch(
+    phase: egui::TouchPhase,
+    pos: egui::Pos2,
+    fingers_down: u32,
+    button_rect: Option<egui::Rect>,
+    already_captured: bool,
+) -> bool {
+    match phase {
+        egui::TouchPhase::Start => fingers_down == 0 && on_format_painter_button(pos, button_rect),
+        _ => already_captured,
+    }
 }
 
 /// When the last formatted copy was put on the Android clipboard: egui also reports the plain text of
@@ -209,6 +229,9 @@ impl App {
     fn filter_touch(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let now = raw.time.unwrap_or(0.0);
         let page = ctx.data(|d| d.get_temp::<Option<(egui::Rect, bool)>>(egui::Id::new("android.page_rect"))).flatten();
+        let format_painter_button = ctx.data(|d| {
+            d.get_temp::<Option<egui::Rect>>(egui::Id::new("android.format_painter_button_rect")).flatten()
+        });
         let scrollbar = ctx.data(|d| d.get_temp::<Option<egui::Rect>>(egui::Id::new("android.scrollbar_rect"))).flatten();
         let format_toolbar = ctx.data(|d| d.get_temp::<Option<egui::Rect>>(egui::Id::new("android.format_toolbar_rect"))).flatten();
         let selection_handles = ctx.data(|d| d.get_temp::<Vec<egui::Rect>>(egui::Id::new("android.selection_handles"))).unwrap_or_default();
@@ -225,15 +248,40 @@ impl App {
             }
         }
         for event in std::mem::take(&mut raw.events) {
+            let format_painter_touch = match &event {
+                egui::Event::Touch { id, phase, pos, .. } => captures_format_painter_touch(
+                    *phase,
+                    *pos,
+                    t.fingers,
+                    format_painter_button,
+                    t.gesture.as_ref().is_some_and(|g| g.id == *id && g.mode == Mode::FormatPainterButton),
+                ),
+                _ => false,
+            };
             if let egui::Event::Touch { id, phase, pos, .. } = &event {
                 match phase {
                     egui::TouchPhase::Start => {
+                        // If a second finger interrupts the ribbon click, release its synthetic
+                        // pointer press before the pinch takes over.
+                        let interrupted_button = if t.fingers > 0 && t.gesture.as_ref().is_some_and(|g| g.mode == Mode::FormatPainterButton) {
+                            t.gesture.take()
+                        } else {
+                            None
+                        };
                         t.fingers += 1;
-                        // A second finger is a pinch: never a scroll or a selection.
-                        t.gesture = (t.fingers == 1)
-                            .then(|| page.filter(|(rect, _)| rect.contains(*pos)))
-                            .flatten()
-                            .map(|(_, hold_selects)| {
+                        // A ribbon touch is outside the page and needs a pointer click of its own.
+                        // Keep it independent of `page_rect`, then suppress its raw Touch event below
+                        // so egui cannot synthesize a second click and immediately toggle the button off.
+                        t.gesture = if t.fingers == 1 && format_painter_touch {
+                            Some(Gesture {
+                                id: *id, start: *pos, last: *pos, started_at: now,
+                                mode: Mode::FormatPainterButton, hold_selects: false,
+                            })
+                        } else {
+                            (t.fingers == 1)
+                                .then(|| page.filter(|(rect, _)| rect.contains(*pos)))
+                                .flatten()
+                                .map(|(_, hold_selects)| {
                                 let on_format_toolbar = format_toolbar.is_some_and(|rect| rect.contains(*pos));
                                 let on_scrollbar = scrollbar.is_some_and(|rect| rect.contains(*pos));
                                 let on_selection_handle = selection_handles.iter().any(|rect| rect.contains(*pos));
@@ -256,13 +304,14 @@ impl App {
                                     },
                                     hold_selects,
                                 }
-                            });
+                            })
+                        };
                         if t.fingers > 1 {
                             // A pinch needs a pointer position (the page only zooms under the pointer).
                             // Finish any synthesized one-finger gesture before handing control to it.
-                            if let Some(g) = t.gesture.take() {
+                            if let Some(g) = interrupted_button.or_else(|| t.gesture.take()) {
                                 match g.mode {
-                                    Mode::Object | Mode::FormatToolbar | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
+                                    Mode::Object | Mode::FormatToolbar | Mode::FormatPainterButton | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
                                         out.push(release(g.last, egui::PointerButton::Primary, modifiers));
                                         out.push(egui::Event::PointerGone);
                                     }
@@ -277,7 +326,7 @@ impl App {
                             out.push(egui::Event::PointerMoved(*pos));
                         } else {
                             t.drop_pointer = t.gesture.is_some();
-                            if t.gesture.as_ref().is_some_and(|g| matches!(g.mode, Mode::Object | Mode::FormatToolbar | Mode::Scrollbar | Mode::SelectionHandle)) {
+                            if t.gesture.as_ref().is_some_and(|g| matches!(g.mode, Mode::Object | Mode::FormatToolbar | Mode::FormatPainterButton | Mode::Scrollbar | Mode::SelectionHandle)) {
                                 // Start the normal pointer gesture immediately: object controls
                                 // and the scrollbar must receive their press before moves.
                                 out.extend(press(*pos, egui::PointerButton::Primary, modifiers));
@@ -300,7 +349,7 @@ impl App {
                                     ));
                                     g.last = *pos;
                                 }
-                                Mode::Object | Mode::FormatToolbar | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
+                                Mode::Object | Mode::FormatToolbar | Mode::FormatPainterButton | Mode::Scrollbar | Mode::SelectionHandle | Mode::Select => {
                                     out.push(egui::Event::PointerMoved(*pos));
                                     g.last = *pos;
                                 }
@@ -329,6 +378,17 @@ impl App {
                                     t.tapped = true;
                                     t.later.push_back(vec![release(*pos, egui::PointerButton::Primary, modifiers), egui::Event::PointerGone]);
                                     ctx.request_repaint();
+                                }
+                                Mode::FormatPainterButton if ended => {
+                                    // Deliver the button's release in a separate egui frame.
+                                    t.later.push_back(vec![release(*pos, egui::PointerButton::Primary, modifiers), egui::Event::PointerGone]);
+                                    t.drop_pointer = false;
+                                    ctx.request_repaint();
+                                }
+                                Mode::FormatPainterButton => {
+                                    out.push(release(*pos, egui::PointerButton::Primary, modifiers));
+                                    out.push(egui::Event::PointerGone);
+                                    t.drop_pointer = false;
                                 }
                                 Mode::FormatToolbar if ended => {
                                     // Keep a quick toolbar tap's release for the next frame, like a
@@ -385,8 +445,12 @@ impl App {
                         }
                     }
                 }
-                // Touch events always go on: egui measures pinch zoom from them.
-                out.push(event);
+                // Touch events normally go on: egui measures pinch zoom from them. The Format
+                // Painter ribbon tap is the exception: its synthetic pointer click is authoritative,
+                // and forwarding Touch as well can turn one tap into two toggle activations.
+                if !format_painter_touch {
+                    out.push(event);
+                }
                 continue;
             }
             if matches!(event, egui::Event::PointerGone) && t.drop_pointer && t.gesture.is_none() {
@@ -1595,5 +1659,26 @@ impl ClipboardBackend for AndroidClipboard {
 
     fn formats(&mut self) -> Vec<String> {
         clipboard_formats(&self.app)
+    }
+}
+
+#[cfg(test)]
+mod format_painter_touch_tests {
+    use super::{captures_format_painter_touch, on_format_painter_button};
+
+    #[test]
+    fn ribbon_format_painter_hit_is_outside_the_document_page() {
+        let button = egui::Rect::from_min_size(egui::pos2(24.0, 12.0), egui::vec2(96.0, 48.0));
+        let page = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(600.0, 800.0));
+        let touch = button.center();
+
+        assert!(!page.contains(touch), "a ribbon tap is outside android.page_rect");
+        assert!(on_format_painter_button(touch, Some(button)));
+        assert!(!on_format_painter_button(egui::pos2(140.0, 24.0), Some(button)));
+        assert!(!on_format_painter_button(touch, None), "hidden tabs must not leave a stale hit target");
+        assert!(captures_format_painter_touch(egui::TouchPhase::Start, touch, 0, Some(button), false));
+        assert!(!captures_format_painter_touch(egui::TouchPhase::Start, touch, 1, Some(button), false));
+        assert!(captures_format_painter_touch(egui::TouchPhase::Move, touch, 1, Some(button), true));
+        assert!(!captures_format_painter_touch(egui::TouchPhase::Move, touch, 1, Some(button), false));
     }
 }

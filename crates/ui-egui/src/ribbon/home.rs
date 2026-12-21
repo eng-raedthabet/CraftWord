@@ -169,12 +169,17 @@ fn ribbon_group(key: &'static str, title: &str, icon: &'static str, launcher: Op
 /// selected while it can be applied repeatedly. A second manual click (or Esc) turns it off.
 fn format_painter_button(ui: &mut Ui, app: &mut WordApp) {
     let sticky = matches!(app.session.painter, Some((_, _, true)));
-    Button::command(CommandRef::with_params("edit.formatPainter", json!({"sticky": true})))
+    let shown = Button::command(CommandRef::with_params("edit.formatPainter", json!({"sticky": true})))
         .icon(IconId::new("painter"))
         .label(tl!("Format").to_string())
         .tooltip(tl!("Format Painter").to_string())
         .selected(sticky)
         .show(ui);
+    // Android emits finger touches without a mouse click. The host uses this previous-pass
+    // rectangle to synthesize exactly one pointer click for a touch on this ribbon control.
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(egui::Id::new("android.format_painter_button_rect"), Some(shown.response.rect));
+    });
 }
 
 /// The bullets of the Bullet Library, in tile order.
