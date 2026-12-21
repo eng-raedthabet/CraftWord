@@ -116,7 +116,10 @@ fn format_painter_button_is_a_sticky_toggle_until_clicked_again() {
         app,
     );
     frames(&mut h, 4);
-    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").rect().center();
+    let button_rect = h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").rect();
+    let android_hit_rect = h.ctx.data(|d| d.get_temp::<Option<egui::Rect>>(egui::Id::new("android.format_painter_button_rect")).flatten());
+    assert!(android_hit_rect.is_some_and(|rect| rect.contains_rect(button_rect)), "Android maps a touch on the ribbon's Format button to a pointer click");
+    let button = button_rect.center();
     let offset = |word| text.find(word).unwrap() + 1;
     let paint = |h: &mut Harness, word| {
         let caret = h.state_mut().session.layout().caret(&Pos::body(0, offset(word))).expect("target caret");
