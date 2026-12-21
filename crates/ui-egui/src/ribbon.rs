@@ -86,9 +86,6 @@ pub(crate) const RIBBON_LOOK: RibbonLook = RibbonLook::new(36, 17).arrow(10).row
 /// Outlining tabs and showing the available tab strip. The output carries the record of the ribbon's
 /// controls for the keytips.
 pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
-    // Android's touch bridge routes ribbon presses by the previous pass's control bounds.
-    // Clear this each pass so a hidden Format Painter button cannot retain a stale hit area.
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("android.format_painter_button_rect"), None::<egui::Rect>));
     if app.session.view.read_mode {
         if !ui.is_sizing_pass() {
             app.chrome.ribbon_context_menu = false;
