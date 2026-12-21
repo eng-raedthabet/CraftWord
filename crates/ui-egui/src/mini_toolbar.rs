@@ -109,6 +109,11 @@ pub fn visible(app: &WordApp) -> bool {
 /// from this pass's selection rects). It runs inside the page view's body, because the task bar
 /// maps its anchor through the canvas view of its environment, and stays inside the view's rect.
 pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, body: &PageBody<'_>) {
+    // Android routes document touches through a custom gesture recognizer. Remember the bar's
+    // previous-frame hit area so a press on a formatting control is not mistaken for a text tap,
+    // selection-handle drag, or a request to open the on-screen keyboard.
+    let android_bar = egui::Id::new("android.format_toolbar_rect");
+    ui.ctx().data_mut(|d| d.insert_temp(android_bar, None::<Rect>));
     // A new selection brings the bar back, even one over the same text.
     if app.canvas.mini_dismissed.as_ref().is_some_and(|d| *d != app.session.sel) {
         app.canvas.mini_dismissed = None;
@@ -130,6 +135,9 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, body: &PageBody<'_>) {
         .map(|corner| body.view.to_doc(corner))
         .collect();
     let shown = TaskBar::selection(tl!("Formatting").to_string(), &points).show(ui, body.view.rect, |ui, _cx| members(app, ui, true));
+    if !shown.output.closed {
+        ui.ctx().data_mut(|d| d.insert_temp(android_bar, Some(shown.rect)));
+    }
     if shown.output.closed {
         app.canvas.mini_dismissed = Some(app.session.sel.clone());
     }

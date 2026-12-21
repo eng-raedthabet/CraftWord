@@ -221,11 +221,8 @@ impl CanvasTool for PageTextTool<'_> {
         let layout = self.layout.clone();
         // On Android, the visible endpoint grips take precedence over the paper underneath. Keep
         // the opposite endpoint fixed and let the same bidi-aware hit-testing extend the range.
-        // An armed Format Painter is the exception: a press is a paint target, not a handle drag.
         #[cfg(target_os = "android")]
-        if self.app.session.painter.is_none()
-            && let Some((anchor, focus)) = selection_handle_points(&layout, &self.app.session.sel, self.body.pages, self.app.session.page_hint)
-        {
+        if let Some((anchor, focus)) = selection_handle_points(&layout, &self.app.session.sel, self.body.pages, self.app.session.page_hint) {
             let anchor_distance = pointer.pos.distance(anchor);
             let focus_distance = pointer.pos.distance(focus);
             let hit = if anchor_distance <= 28.0 || focus_distance <= 28.0 {
