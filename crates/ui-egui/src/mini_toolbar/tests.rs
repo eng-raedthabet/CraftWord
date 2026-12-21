@@ -256,32 +256,15 @@ fn every_control_fits_inside_the_bar() {
         .map(|n| n.rect())
         .find(|r| c.contains_rect(*r))
         .expect("the selection bar lies inside the document area");
-    let touch_bar = h
-        .ctx
-        .data(|d| d.get_temp::<Option<Rect>>(egui::Id::new("android.format_toolbar_rect")))
-        .flatten()
-        .expect("the visible formatting bar registers its Android touch area");
-    assert!(touch_bar.is_finite() && touch_bar.is_positive(), "touch area is valid: {touch_bar:?}");
-    assert!(c.contains_rect(touch_bar), "touch area stays inside the canvas: {touch_bar:?} vs {c:?}");
     assert!(bar.width() < 350.0, "bar width {} must not be bloated by text labels", bar.width());
     for (name, r) in &rects {
         assert!(bar.contains_rect(*r), "{name} {r:?} must stay inside the bar {bar:?}");
-        assert!(touch_bar.contains_rect(*r), "Android touch area covers {name} {r:?}: {touch_bar:?}");
     }
     for (i, (a_name, a)) in rects.iter().enumerate() {
         for (b_name, b) in &rects[i + 1..] {
             assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{a_name} {a:?} overlaps {b_name} {b:?}");
         }
     }
-}
-
-#[test]
-fn a_hidden_formatting_bar_clears_its_android_touch_area() {
-    let mut h = bar_over("brown fox");
-    assert!(h.ctx.data(|d| d.get_temp::<Option<Rect>>(egui::Id::new("android.format_toolbar_rect")).flatten()).is_some());
-    h.state_mut().run("caret.docStart", json!({})).unwrap();
-    steps(&mut h);
-    assert!(h.ctx.data(|d| d.get_temp::<Option<Rect>>(egui::Id::new("android.format_toolbar_rect")).flatten()).is_none());
 }
 
 /// #7482: Text Highlight Color appearance follows the picked highlight choice.

@@ -815,6 +815,51 @@ fn the_text_pointer_stays_off_the_grey_around_the_page() {
     h.step();
 }
 
+/// An armed Format Painter turns a pointer drag into a formatting stroke over the target range.
+#[test]
+fn dragging_a_range_with_the_format_painter_applies_the_source_style() {
+    use egui::{Event, PointerButton};
+
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    app.run("text.insert", json!({"text": "Bold source then target words"})).unwrap();
+    app.run("view.commentsPane", json!({"value": false})).unwrap();
+    app.run("select.text", json!({"text": "Bold"})).unwrap();
+    app.run("format.bold", json!({})).unwrap();
+    app.run("edit.formatPainter", json!({})).unwrap();
+    let mut h = crate::test_harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    for _ in 0..6 {
+        h.app_frame();
+    }
+    let start = "Bold source then ".len();
+    let end = start + "target".len();
+    let caret = h.state_mut().session.layout().caret(&Pos::body(0, start)).expect("target start");
+    let from = page_to_screen(h.state_mut(), caret.page, caret.x, caret.top + caret.height / 2.0).expect("target start on screen");
+    let caret = h.state_mut().session.layout().caret(&Pos::body(0, end)).expect("target end");
+    let to = page_to_screen(h.state_mut(), caret.page, caret.x, caret.top + caret.height / 2.0).expect("target end on screen");
+    h.event(Event::PointerMoved(from));
+    h.app_frame();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.app_frame();
+    h.event(Event::PointerMoved(to));
+    h.app_frame();
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    for _ in 0..3 {
+        h.app_frame();
+    }
+
+    let paragraph = h.state().session.doc.para_at(&Pos::body(0, 0)).expect("paragraph");
+    assert_eq!(paragraph.props_of_char(start + 1).bold, Some(true), "the dragged target range receives the source's bold formatting");
+    assert_ne!(paragraph.props_of_char("Bold source ".len()).bold, Some(true), "the drag does not format adjacent text");
+    assert!(h.state().session.painter.is_none(), "a one-shot painter is used up after the stroke");
+}
+
 /// #4410: with the Format Painter armed, a double-click on a word paints that word, and the
 /// painter goes off again (it was only dragging across the text that painted it).
 #[test]
