@@ -165,21 +165,23 @@ fn ribbon_group(key: &'static str, title: &str, icon: &'static str, launcher: Op
     }
 }
 
-/// The Format Painter is a sticky toggle: every click turns it on or off, and it stays
-/// selected while it can be applied repeatedly. A second manual click (or Esc) turns it off.
+/// The Format Painter is a sticky toggle: one click keeps it on for repeated applications;
+/// another click (or Esc) turns it off.
 fn format_painter_button(ui: &mut Ui, app: &mut WordApp) {
     let sticky = matches!(app.session.painter, Some((_, _, true)));
-    let shown = Button::command(CommandRef::with_params("edit.formatPainter", json!({"sticky": true})))
+    let armed = app.session.painter.is_some();
+    let mut button = Button::command(CommandRef::with_params("edit.formatPainter", json!({})))
         .icon(IconId::new("painter"))
         .label(tl!("Format").to_string())
         .tooltip(tl!("Format Painter").to_string())
-        .selected(sticky)
-        .show(ui);
-    // Android emits finger touches without a mouse click. The host uses this previous-pass
-    // rectangle to synthesize exactly one pointer click for a touch on this ribbon control.
-    ui.ctx().data_mut(|data| {
-        data.insert_temp(egui::Id::new("android.format_painter_button_rect"), Some(shown.response.rect));
-    });
+        .selected(sticky);
+    if armed && !sticky {
+        button = button.variant(Variant::look(Emphasis::Outline, Tone::Accent));
+    }
+    let clicks = button.show(ui).clicks;
+    if clicks > 0 && ui.input(|i| i.pointer.any_released()) {
+        app.note_format_painter_release(ui.ctx());
+    }
 }
 
 /// The bullets of the Bullet Library, in tile order.

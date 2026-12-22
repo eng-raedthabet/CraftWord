@@ -14,12 +14,11 @@ use craft::ui::runtime::frame::FrameOutput;
 use super::{Value, WordApp, json};
 
 /// A pointer release on the ribbon's Format Painter button, noted by the ribbon pass that drew it.
-/// The button's command stays constant, so the originating window travels here, in release order,
-/// and the app queue pairs each pointer-fired Format Painter command with the next one.
+/// The button's command stays constant, so the originating window travels here and the app queue
+/// pairs each pointer-fired Format Painter command with its originating ribbon.
 #[derive(Clone, Copy)]
 pub(crate) struct RibbonPainterRelease {
     window: u64,
-    double: bool,
 }
 
 impl RibbonPainterRelease {
@@ -385,10 +384,9 @@ impl WordApp {
         input.states(&self.command_states)
     }
 
-    /// Note a pointer release on the ribbon's Format Painter button, `double` for the second
-    /// release of a double-click. The queued command is the button's constant one.
-    pub(crate) fn note_format_painter_release(&self, ctx: &egui::Context, double: bool) {
-        let release = RibbonPainterRelease { window: self.windows.shown(), double };
+    /// Note a pointer release on the ribbon's Format Painter button. The queued command is the button's constant one.
+    pub(crate) fn note_format_painter_release(&self, ctx: &egui::Context) {
+        let release = RibbonPainterRelease { window: self.windows.shown() };
         ctx.data_mut(|data| data.get_temp_mut_or_default::<VecDeque<RibbonPainterRelease>>(RibbonPainterRelease::pending_key()).push_back(release));
     }
 
@@ -428,11 +426,10 @@ impl WordApp {
                 self.edits = host;
                 self.edits_gesture = None;
             }
-            let result = if painter_release.is_some_and(|release| release.double) {
-                // The first release can already have armed the ordinary toggle.
-                if self.session.painter.is_some() {
-                    let _ = self.run(id, json!({}));
-                }
+            let result = if painter_release.is_some() {
+                // The ribbon is a persistent tool: the first click arms it, and each later click
+                // on the same button toggles it off. Keep the command's default one-shot behavior
+                // for shortcuts and other callers that are not the ribbon button.
                 self.run(id, json!({"sticky": true}))
             } else if fired.source == FireSource::Automation {
                 self.execute(id, params)
