@@ -127,7 +127,7 @@ fn format_painter_button_is_a_sticky_toggle_until_clicked_again() {
 
     pointer_click(&mut h, button);
     assert!(matches!(h.state().session.painter, Some((_, _, true))), "one click arms sticky mode");
-    assert_eq!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").accesskit_node().is_selected(), Some(true));
+    assert_eq!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     paint(&mut h, "once");
     paint(&mut h, "first");
     assert!(bold(&h, "once") && bold(&h, "first"), "the active brush paints repeated targets");
@@ -146,7 +146,7 @@ fn format_painter_button_is_a_sticky_toggle_until_clicked_again() {
     frames(&mut h, 20);
     pointer_click(&mut h, button);
     assert!(h.state().session.painter.is_none(), "a second manual click turns sticky mode off");
-    assert_eq!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").accesskit_node().is_selected(), Some(false));
+    assert_eq!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Format").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
 }
 
 fn pointer_click(h: &mut Harness, at: egui::Pos2) {

@@ -1,7 +1,5 @@
 use craft::behavior::{EditEvent, IconId, keyed};
 use craft::menu::{CommandRef, RibbonGroup, RibbonRow};
-use craft::theme::variant::Tone;
-use craft::theme::{Emphasis, Variant};
 use craft::ui::buttons::{Arrangement, Button, IconButton, SplitButton, SplitMenu, ToggleButton};
 use craft::ui::contract::{
     ActivateOn, Bind, BodyCx, CollectionEvent, Entry, Gap, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _,
@@ -165,20 +163,15 @@ fn ribbon_group(key: &'static str, title: &str, icon: &'static str, launcher: Op
     }
 }
 
-/// The Format Painter is a sticky toggle: one click keeps it on for repeated applications;
-/// another click (or Esc) turns it off.
+/// The Format Painter is a visibly pressed toggle while active: one click arms it for repeated
+/// applications; another click (or Esc) turns it off.
 fn format_painter_button(ui: &mut Ui, app: &mut WordApp) {
-    let sticky = matches!(app.session.painter, Some((_, _, true)));
-    let armed = app.session.painter.is_some();
-    let mut button = Button::command(CommandRef::with_params("edit.formatPainter", json!({})))
+    let clicks = ToggleButton::command(CommandRef::new("edit.formatPainter"))
         .icon(IconId::new("painter"))
         .label(tl!("Format").to_string())
         .tooltip(tl!("Format Painter").to_string())
-        .selected(sticky);
-    if armed && !sticky {
-        button = button.variant(Variant::look(Emphasis::Outline, Tone::Accent));
-    }
-    let clicks = button.show(ui).clicks;
+        .show(ui)
+        .clicks;
     if clicks > 0 && ui.input(|i| i.pointer.any_released()) {
         app.note_format_painter_release(ui.ctx());
     }

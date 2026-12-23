@@ -340,8 +340,13 @@ impl WordApp {
         }
         let dialog_enabled = command_enabled(self, "ui.dialog");
         let dialog_changed = cache.commands_dialog.1 != Some(dialog_enabled);
+        let painter_command = CommandRef::new("edit.formatPainter");
+        let painter_checked = self.session.painter.is_some();
+        let painter_state_changed = self.command_states.get(&painter_command).and_then(CommandState::is_checked) != Some(painter_checked);
+        let painter_enabled = command_enabled(self, "edit.formatPainter");
 
-        let any_changed = !reg_changes.is_empty() || !ui_changes.is_empty() || !unimpl_changes.is_empty() || dialog_changed;
+        let any_changed =
+            !reg_changes.is_empty() || !ui_changes.is_empty() || !unimpl_changes.is_empty() || dialog_changed || painter_state_changed;
         if fresh_cache || any_changed {
             let apply = |kept: &mut CommandStates| {
                 for (i, enabled, reason) in reg_changes {
@@ -369,6 +374,8 @@ impl WordApp {
                     cache.commands_dialog.1 = Some(dialog_enabled);
                     kept.set(cache.commands_dialog.0.clone(), CommandState::new().enabled(dialog_enabled));
                 }
+                let state = kept.get(&painter_command).cloned().unwrap_or_else(|| CommandState::new().enabled(painter_enabled));
+                kept.set(painter_command.clone(), state.checked(painter_checked));
             };
             if fresh_cache {
                 let mut states = CommandStates::new();
